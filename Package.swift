@@ -43,5 +43,10 @@ let package = Package(
             dependencies: ["SecretScan", "GitCore", "ModelCore"],
             path: "Sources/git-secret-check"
         ),
+        .executableTarget(
+            name: "git-worktree-clean",
+            dependencies: ["GitCore"],
+            path: "Sources/git-worktree-clean"
+        ),
     ]
 )

@@ -66,41 +66,35 @@ public enum BranchCleaner {
             // same name wins) and a name starting with `-` could be read as an
             // option.
             let branchRef = "refs/heads/\(branch)"
-            if let reason = classify(branchRef: branchRef, base: base) {
-                result.append(CleanCandidate(branch: branch, tip: Git.tipSHA(branchRef), reason: reason))
-                continue
-            }
-            // Fallback for branches whose pull request merged somewhere other
-            // than `base` (a topic branch, `develop`, a release branch) — or
-            // via a merge strategy content comparison can miss, like
-            // rebase-and-merge. Trusted only when the branch has no commits
-            // beyond a commit GitHub actually merged under this name, so a
-            // branch that kept committing after its PR merged is never
-            // caught by name alone, and a branch with no merged PR at all is
-            // never touched by this check. This does not require the merge
-            // target to be `base`: any merged pull request counts.
-            //
-            // A reused branch name can have several qualifying merges (e.g.
-            // merged into a topic branch once, into the default branch
-            // later); sort deterministically and prefer one that landed on
-            // the default branch, so the reported target is reproducible and
-            // as informative as possible rather than whichever `Set`
-            // iteration happened to surface first.
-            let mergedHeads = (mergedPullRequestHeads?[branch] ?? [])
-                .filter { Git.hasNoCommitsSince($0.commit, on: branchRef) }
-                .sorted { $0.mergedInto < $1.mergedInto }
-            let preferred = mergedHeads.first { $0.mergedInto == defaultBranchName }
-            if let match = preferred ?? mergedHeads.first {
-                result.append(
-                    CleanCandidate(
-                        branch: branch, tip: Git.tipSHA(branchRef),
-                        reason: .prMerged(mergedInto: match.mergedInto)))
-            }
+            guard
+                let reason = integrationReason(
+                    branchRef: branchRef, base: base,
+                    mergedPullRequestHeads: mergedPullRequestHeads,
+                    defaultBranchName: defaultBranchName)
+            else { continue }
+            result.append(CleanCandidate(branch: branch, tip: Git.tipSHA(branchRef), reason: reason))
         }
         return result
     }
 
-    private static func classify(branchRef: String, base: String) -> CleanReason? {
+    public static func integrationReason(
+        branchRef: String,
+        base: String,
+        mergedPullRequestHeads: [String: Set<GitHub.MergedPullRequestHead>]? = nil,
+        defaultBranchName: String? = nil
+    ) -> CleanReason? {
+        if let reason = contentReason(branchRef: branchRef, base: base) { return reason }
+        guard branchRef.hasPrefix("refs/heads/") else { return nil }
+        let branch = String(branchRef.dropFirst("refs/heads/".count))
+        let mergedHeads = (mergedPullRequestHeads?[branch] ?? [])
+            .filter { Git.hasNoCommitsSince($0.commit, on: branchRef) }
+            .sorted { $0.mergedInto < $1.mergedInto }
+        let preferred = mergedHeads.first { $0.mergedInto == defaultBranchName }
+        guard let match = preferred ?? mergedHeads.first else { return nil }
+        return .prMerged(mergedInto: match.mergedInto)
+    }
+
+    private static func contentReason(branchRef: String, base: String) -> CleanReason? {
         if Git.isAncestor(branchRef, of: base) {
             return .merged
         }
