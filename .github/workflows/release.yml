@@ -58,7 +58,7 @@ jobs:
           git config user.name ci
           printf 'ci probe\n' > _ci_probe.txt
           git add _ci_probe.txt
-          for bin in git-commit-message git-branch-name git-branch-clean git-secret-check; do
+          for bin in git-commit-message git-branch-name git-branch-clean git-secret-check git-worktree-clean; do
             ".build/release/$bin" --help
           done
           # --dry-run reads the staged diff and builds the plan without the model.
@@ -68,7 +68,10 @@ jobs:
           git restore --staged _ci_probe.txt
           rm -f _ci_probe.txt
 
-      # Bundle all four CLIs into a single archive so the suite is downloaded
+      - name: Worktree-clean end-to-end
+        run: BIN="$GITHUB_WORKSPACE/.build/release/git-worktree-clean" scripts/test-worktree-clean.sh
+
+      # Bundle all five CLIs into a single archive so the suite is downloaded
       # once, not file-by-file. The name carries the target (macos26-arm64) so
       # the artifact never looks architecture-neutral; binaries sit under a
       # top-level dir so extraction does not scatter files into the cwd. arm64
@@ -79,7 +82,7 @@ jobs:
         run: |
           name="git-tools-${{ steps.version.outputs.value }}-macos26-arm64"
           mkdir -p "stage/$name" dist
-          for bin in git-commit-message git-branch-name git-branch-clean git-secret-check; do
+          for bin in git-commit-message git-branch-name git-branch-clean git-secret-check git-worktree-clean; do
             cp ".build/release/$bin" "stage/$name/$bin"
           done
           archive="$name.tar.gz"

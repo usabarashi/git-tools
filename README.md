@@ -36,7 +36,40 @@ Recover any branch with: git branch <name> <sha>
 Delete these 1 local branch(es) with `git branch -D`? [y/N]
 ```
 
-A fourth subcommand, `git secret-check`, is an **advisory** on-device AI pass
+A fourth subcommand, `git worktree-clean`, applies the same rules to linked
+worktrees: it removes a worktree whose checked-out branch is already integrated
+into the default branch, including **squash-merged** ones.
+
+```sh
+$ git worktree-clean
+Skipped (integrated, but not removed):
+
+  ~/src/app-wt/hotfix
+      locked; unlock it with `git worktree unlock <path>` first
+
+Worktrees ready to remove (branches integrated into origin/main, or merged via a GitHub pull request):
+
+  ~/src/app-wt/feat-add-retry
+      feat/add-retry  abc1234  patch already on origin/main (squash-merged)
+
+Branches are kept: recreate a worktree with `git worktree add <path> <branch>`.
+
+Remove these 1 worktree(s)? [y/N]
+```
+
+It refuses anything that would lose unsaved work: a worktree with uncommitted
+changes or untracked files, one holding only ignored files (build output, a local
+`.env`) unless `--include-ignored` is given — `git worktree remove` deletes those
+silently — a locked worktree, a detached `HEAD`, a stale entry whose directory is
+already gone (clear those with `git worktree prune`), or a worktree that contains
+another registered worktree. The main and current working trees are never
+touched, and branches are left behind, so `git branch-clean` can delete them
+next. Removal runs without `--force`, and every candidate is re-checked after
+the prompt and immediately before it is removed — working tree scanned first,
+worktree list re-read last — so a worktree that gained uncommitted or ignored
+files while you were deciding is reported instead of destroyed. Needs git 2.36+.
+
+A fifth subcommand, `git secret-check`, is an **advisory** on-device AI pass
 over the staged diff: it asks the model whether any added lines look like real
 secrets (API keys, tokens, passwords, private keys, credentials) and reports
 them with the value masked. It complements — does not replace — a deterministic
@@ -66,8 +99,8 @@ See [docs/SETUP.md](docs/SETUP.md) for full build and runtime setup. In short:
   neither Xcode nor Apple Intelligence at runtime.
 
 git discovers any `git-<name>` executable on `PATH` as a subcommand, so the tools
-are invoked as `git commit-message`, `git branch-name`, `git branch-clean`, and
-`git secret-check`.
+are invoked as `git commit-message`, `git branch-name`, `git branch-clean`,
+`git worktree-clean`, and `git secret-check`.
 
 ## Usage
 
@@ -86,6 +119,11 @@ git commit-message --help
 git branch-clean                       # delete merged/squash-merged local branches
 git branch-clean --dry-run             # list candidates only, delete nothing
 git branch-clean --yes --no-fetch      # skip the prompt and the fetch (scripts)
+
+git worktree-clean                     # remove worktrees of integrated branches
+git worktree-clean --dry-run           # list candidates and skips, remove nothing
+git worktree-clean --yes --no-fetch    # skip the prompt and the fetch (scripts)
+git worktree-clean --include-ignored   # also remove ones holding only ignored files
 
 git secret-check                       # advisory AI scan of staged changes for secrets
 git secret-check --dry-run             # list files that would be scanned, no model
@@ -119,6 +157,13 @@ inspecting how a diff is routed and parsed.
   `git cherry`). This detects *content* equivalence, not provenance, so it always
   prompts, shows the reason and recoverable SHA, and protects the current,
   default, `main`/`master`/`develop`, and `release/*` branches.
+- `git worktree-clean` reuses that same classification on the branch each linked
+  worktree has checked out, then applies worktree-specific refusals (dirty,
+  ignored-only, locked, stale, detached, nested, main/current tree). It re-reads
+  the worktree list after the prompt and re-checks each candidate — including its
+  working tree status — right before removing it without `--force`, so a worktree
+  that changed while you were deciding is reported rather than destroyed.
+  Branches stay behind, ready for `git branch-clean`.
 - `git secret-check` scans the staged diff per file and never truncates: each
   file's added lines are sent to the model whole, and a file too large for the
   context window is split into overlapping windows so cross-line context (e.g. a
