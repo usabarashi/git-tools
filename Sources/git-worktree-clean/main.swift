@@ -203,7 +203,7 @@ var candidates: [Candidate] = []
 var skipped: [(path: String, reason: String)] = []
 
 for worktree in worktrees {
-    guard let branch = worktree.branch else { continue }
+    guard let branch = worktree.branch, let head = worktree.head else { continue }
     if protectedBranches.contains(branch) { continue }
     if branch.hasPrefix("release/") { continue }
     guard
@@ -218,8 +218,8 @@ for worktree in worktrees {
     } else {
         candidates.append(
             Candidate(
-                path: worktree.path, branch: branch, head: worktree.head,
-                tip: String(worktree.head.prefix(7)), reason: reason))
+                path: worktree.path, branch: branch, head: head,
+                tip: String(head.prefix(7)), reason: reason))
     }
 }
 

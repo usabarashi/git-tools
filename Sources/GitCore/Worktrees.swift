@@ -3,7 +3,7 @@ import Foundation
 extension Git {
     public struct Worktree: Sendable {
         public let path: String
-        public let head: String
+        public let head: String?
         public let branch: String?
         public let isLocked: Bool
         public let isPrunable: Bool
@@ -36,7 +36,9 @@ extension Git {
                     values[String(parts[0])] = String(parts[1])
                 }
             }
-            guard let path = values["worktree"], let head = values["HEAD"], !path.isEmpty else {
+            let isBare = fields.contains { $0 == "bare" }
+            guard let path = values["worktree"], !path.isEmpty, values["HEAD"] != nil || isBare
+            else {
                 throw GitError.commandFailed(
                     args: args,
                     message: "unexpected record '\(fields.joined(separator: " "))'")
@@ -51,7 +53,7 @@ extension Git {
             }
             return Worktree(
                 path: path,
-                head: head,
+                head: values["HEAD"],
                 branch: branch,
                 isLocked: fields.contains { $0 == "locked" || $0.hasPrefix("locked ") },
                 isPrunable: fields.contains { $0 == "prunable" || $0.hasPrefix("prunable ") },

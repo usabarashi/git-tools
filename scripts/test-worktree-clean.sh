@@ -334,6 +334,30 @@ check "the pull-request-merged worktree is removed" test ! -e "$root/ghsignal/wt
 check "the branch whose pull request merged is kept" test -n "$("$GIT_REAL" branch --list feat/rebase-merged)"
 check "the over-committed worktree survives" test -e "$root/ghsignal/wt-gh-extra"
 
+mkdir -p "$root/bare"
+cd "$root/bare"
+"$GIT_REAL" init -q -b main seed
+cd seed
+"$GIT_REAL" config user.email test@example.com
+"$GIT_REAL" config user.name test
+echo base > f.txt
+"$GIT_REAL" add f.txt
+"$GIT_REAL" commit -qm base
+cd ..
+"$GIT_REAL" clone -q --bare seed origin.git
+"$GIT_REAL" clone -q --bare origin.git server.git
+cd server.git
+"$GIT_REAL" update-ref refs/remotes/origin/main refs/heads/main
+"$GIT_REAL" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+"$GIT_REAL" worktree add -q ../bare-wt -b feat/bare
+out=$(tool --dry-run --no-fetch --no-gh 2>&1)
+check "a bare repository's main record is accepted" contains '/bare-wt' "$out"
+check "its linked worktree is a candidate" contains 'feat/bare' "$out"
+tool --yes --no-fetch --no-gh > /dev/null 2>&1
+check "the linked worktree is removed" test ! -e "$root/bare/bare-wt"
+check "the bare repository survives" test "$("$GIT_REAL" rev-parse --is-bare-repository)" = true
+check "its branch is kept" test -n "$("$GIT_REAL" branch --list feat/bare)"
+
 echo
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
